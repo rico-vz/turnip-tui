@@ -104,20 +104,35 @@ func TestIslandsResponseDecodeWithFractionalIslandScore(t *testing.T) {
 	}
 }
 
-func TestCreationTimestampPrefersCreationTime(t *testing.T) {
+func TestCreationTimestampPrefersMessageID(t *testing.T) {
 	island := Island{
+		MessageID:    "1000000000000000001",
+		CreationTime: "2026-02-27 09:30:00",
+		IslandTime:   "2026-02-27T10:30:00Z",
+	}
+	got := island.CreationTimestamp()
+	want := time.Date(2022, 7, 22, 11, 22, 59, 101000000, time.UTC)
+	if !got.Equal(want) {
+		t.Fatalf("expected messageID to win (%v), got %v", want, got)
+	}
+}
+
+func TestCreationTimestampFallsBackToCreationTime(t *testing.T) {
+	island := Island{
+		MessageID:    "not-a-snowflake",
 		CreationTime: "2026-02-27 09:30:00",
 		IslandTime:   "2026-02-27T10:30:00Z",
 	}
 	got := island.CreationTimestamp()
 	want := time.Date(2026, 2, 27, 9, 30, 0, 0, time.UTC)
 	if !got.Equal(want) {
-		t.Fatalf("expected creationTime to win (%v), got %v", want, got)
+		t.Fatalf("expected creationTime fallback (%v), got %v", want, got)
 	}
 }
 
 func TestCreationTimestampFallsBackToIslandTime(t *testing.T) {
 	island := Island{
+		MessageID:    "",
 		CreationTime: "bad timestamp",
 		IslandTime:   "2026-02-27T10:30:00Z",
 	}

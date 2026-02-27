@@ -1,6 +1,12 @@
 package turnipexchange
 
-import "time"
+import (
+	"strconv"
+	"strings"
+	"time"
+)
+
+const discordEpochMS int64 = 1420070400000
 
 type IslandsResponse struct {
 	Success bool     `json:"success"`
@@ -41,6 +47,9 @@ type Island struct {
 }
 
 func (i Island) CreationTimestamp() time.Time {
+	if t := i.messageTimestamp(); !t.IsZero() {
+		return t
+	}
 	if i.CreationTime != "" {
 		if t, err := time.ParseInLocation("2006-01-02 15:04:05", i.CreationTime, time.UTC); err == nil {
 			return t
@@ -52,4 +61,17 @@ func (i Island) CreationTimestamp() time.Time {
 		}
 	}
 	return time.Time{}
+}
+
+func (i Island) messageTimestamp() time.Time {
+	id := strings.TrimSpace(i.MessageID)
+	if id == "" {
+		return time.Time{}
+	}
+	snowflake, err := strconv.ParseUint(id, 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	ms := int64(snowflake>>22) + discordEpochMS
+	return time.UnixMilli(ms).UTC()
 }

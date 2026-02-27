@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rico-vz/turnip-tui/internal/turnipexchange"
 )
@@ -52,13 +53,6 @@ func TestSanitizeForTerminalRemovesControlCharacters(t *testing.T) {
 	}
 }
 
-func TestTruncateReturnsFallbackForSanitizedEmptyText(t *testing.T) {
-	got := truncate("\x00\x01\x02", 72)
-	if got != "No description provided." {
-		t.Fatalf("expected fallback text, got %q", got)
-	}
-}
-
 func TestRenderCardsSingleColumnPath(t *testing.T) {
 	styles := NewStyles()
 	islands := []turnipexchange.Island{
@@ -92,21 +86,6 @@ func TestZeroFallbackBehavior(t *testing.T) {
 	}
 }
 
-func TestTruncateBranches(t *testing.T) {
-	if got := truncate("abc", 0); got != "" {
-		t.Fatalf("expected empty string for max<=0, got %q", got)
-	}
-	if got := truncate("abc", 3); got != "abc" {
-		t.Fatalf("expected exact boundary text, got %q", got)
-	}
-	if got := truncate("abcdef", 2); got != "ab" {
-		t.Fatalf("expected small-max branch, got %q", got)
-	}
-	if got := truncate("abcdefghijklmnopqrstuvwxyz", 10); got != "abcdefg..." {
-		t.Fatalf("expected ellipsis truncation, got %q", got)
-	}
-}
-
 func TestRenderCardsShowsDiscordBadge(t *testing.T) {
 	styles := NewStyles()
 	islands := []turnipexchange.Island{
@@ -135,7 +114,7 @@ func TestRenderCardsShowsTreasureBadgeFromDescription(t *testing.T) {
 		{Name: "Treasure", TurnipPrice: 500, CreationTime: "2026-02-27 01:00:00", Description: "Come visit my TrEaSuRe IsLaNd today"},
 	}
 	rendered := RenderCards(styles, islands, 400, 60)
-	if !strings.Contains(rendered, "⚠ TREASURE") {
+	if !strings.Contains(rendered, "TREASURE ISLAND") {
 		t.Fatalf("expected treasure warning badge in render")
 	}
 }
@@ -146,12 +125,12 @@ func TestRenderCardsNoBadgeWhenFlagsUnsetAndNoTreasureText(t *testing.T) {
 		{Name: "Normal", TurnipPrice: 500, CreationTime: "2026-02-27 01:00:00", Description: "regular island"},
 	}
 	rendered := RenderCards(styles, islands, 400, 60)
-	if strings.Contains(rendered, "DISC") || strings.Contains(rendered, "PTRN") || strings.Contains(rendered, "⚠ TREASURE") {
+	if strings.Contains(rendered, "DISC") || strings.Contains(rendered, "PTRN") || strings.Contains(rendered, "TREASURE ISLAND") {
 		t.Fatalf("expected no badges in render")
 	}
 }
 
-func TestRenderCardsBadgesInlineWithPrice(t *testing.T) {
+func TestRenderCardsBadgesAreOnOwnLine(t *testing.T) {
 	styles := NewStyles()
 	island := turnipexchange.Island{
 		Name:         "Inline",
@@ -160,10 +139,21 @@ func TestRenderCardsBadgesInlineWithPrice(t *testing.T) {
 		DiscordOnly:  1,
 		Description:  "desc",
 	}
-	line := styles.CardPrice.Render("512 bells  " + styles.BadgeDiscord.Render("DISC"))
 	rendered := renderCard(styles, island, 400, 60)
-	if !strings.Contains(rendered, line) {
-		t.Fatalf("expected price and badge to render on same line")
+	priceIdx := strings.Index(rendered, "bells | Posted")
+	discIdx := strings.Index(rendered, "DISC")
+	if priceIdx < 0 || discIdx < 0 {
+		t.Fatalf("expected both posted line and DISC badge in render")
+	}
+	if discIdx < priceIdx {
+		t.Fatalf("expected badge to appear after posted line")
+	}
+	if !strings.Contains(rendered[priceIdx:discIdx], "\n") {
+		t.Fatalf("expected badge not to render inline with price")
+	}
+	queueIdx := strings.Index(rendered, "Queue:")
+	if queueIdx < 0 || discIdx > queueIdx {
+		t.Fatalf("expected badges line before queue line")
 	}
 }
 
@@ -233,5 +223,73 @@ func TestRenderTitleLinePrefixesLinkWhenTurnipCodePresent(t *testing.T) {
 	}
 	if !strings.Contains(line, "Prefix Island") {
 		t.Fatalf("expected island name in title line")
+	}
+}
+
+func TestRenderCardUsesPostedAgoAndOmitsCreatedAndDescription(t *testing.T) {
+	styles := NewStyles()
+	island := turnipexchange.Island{
+		Name:         "Posted",
+		TurnipPrice:  500,
+		CreationTime: "2026-02-27 01:00:00",
+		Description:  "this text should not appear in card output",
+	}
+	rendered := renderCard(styles, island, 400, 60)
+
+	if !strings.Contains(rendered, "bells | Posted ") {
+		t.Fatalf("expected posted-ago text on price line")
+	}
+	if strings.Contains(rendered, "Created:") {
+		t.Fatalf("did not expect Created line")
+	}
+	if strings.Contains(rendered, "this text should not appear in card output") {
+		t.Fatalf("did not expect description text in rendered card")
+	}
+}
+
+func TestRenderCardCapitalizesFruitAndHemisphere(t *testing.T) {
+	styles := NewStyles()
+	island := turnipexchange.Island{
+		Name:         "Caps",
+		TurnipPrice:  500,
+		CreationTime: "2026-02-27 01:00:00",
+		Fruit:        "apple",
+		Hemisphere:   "north",
+	}
+	rendered := renderCard(styles, island, 400, 60)
+	if !strings.Contains(rendered, "Fruit: Apple   Hemisphere: North") {
+		t.Fatalf("expected fruit and hemisphere to have uppercase first letter")
+	}
+}
+
+func TestPostedAgoHumanReadable(t *testing.T) {
+	now := time.Date(2026, 2, 27, 12, 0, 0, 0, time.UTC)
+	created := now.Add(-2 * time.Hour)
+	if got := postedAgo(created, now); got != "2 hours ago" {
+		t.Fatalf("unexpected postedAgo value: %q", got)
+	}
+	if got := postedAgo(time.Time{}, now); got != "unknown" {
+		t.Fatalf("expected unknown for zero timestamp, got %q", got)
+	}
+}
+
+func TestRenderCardIncludesSpacerLineWhenNoFlags(t *testing.T) {
+	styles := NewStyles()
+	island := turnipexchange.Island{
+		Name:         "NoFlags",
+		TurnipPrice:  500,
+		CreationTime: "2026-02-27 01:00:00",
+		Description:  "regular island",
+	}
+	rendered := renderCard(styles, island, 400, 60)
+
+	priceIdx := strings.Index(rendered, "bells | Posted")
+	queueIdx := strings.Index(rendered, "Queue:")
+	if priceIdx < 0 || queueIdx < 0 {
+		t.Fatalf("expected both posted line and queue line in render")
+	}
+	between := rendered[priceIdx:queueIdx]
+	if strings.Count(between, "\n") < 2 {
+		t.Fatalf("expected spacer line between posted and queue when no flags")
 	}
 }

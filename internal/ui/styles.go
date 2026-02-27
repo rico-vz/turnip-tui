@@ -18,7 +18,6 @@ type Styles struct {
 	BadgePatreon  lipgloss.Style
 	BadgeTreasure lipgloss.Style
 	CardMeta      lipgloss.Style
-	CardDesc      lipgloss.Style
 	Empty         lipgloss.Style
 }
 
@@ -82,11 +81,11 @@ func NewStyles() Styles {
 			Bold(true).
 			Padding(0, 1),
 		BadgeTreasure: lipgloss.NewStyle().
-			Foreground(warn).
+			Foreground(ink).
+			Background(warn).
 			Bold(true).
 			Padding(0, 1),
 		CardMeta:  lipgloss.NewStyle().Foreground(foam),
-		CardDesc:  lipgloss.NewStyle().Foreground(sand).Faint(true),
 		Empty: lipgloss.NewStyle().
 			Foreground(foam).
 			Padding(1, 2),

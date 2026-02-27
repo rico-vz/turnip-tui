@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/charmbracelet/lipgloss"
@@ -75,24 +76,16 @@ func renderCard(styles Styles, island turnipexchange.Island, minPrice, cardWidth
 	cardStyle = cardStyle.Width(innerWidth)
 
 	createdAt := island.CreationTimestamp()
-	created := "unknown"
-	if !createdAt.IsZero() {
-		created = createdAt.UTC().Format("2006-01-02 15:04 UTC")
-	}
 
-	priceLine := fmt.Sprintf("%d bells", island.TurnipPrice)
-	if badges := renderBadges(styles, island); badges != "" {
-		priceLine += "  " + badges
-	}
+	priceLine := fmt.Sprintf("%d bells | Posted %s", island.TurnipPrice, postedAgo(createdAt, time.Now().UTC()))
+	badges := renderBadges(styles, island)
 
-	description := truncate(island.Description, 72)
 	lines := []string{
 		renderTitleLine(styles, island, innerWidth),
 		styles.CardPrice.Render(priceLine),
+		renderFlagsLine(styles, badges),
 		styles.CardMeta.Render(fmt.Sprintf("Queue: %s   Fee: %d", sanitizeForTerminal(zeroFallback(island.Queued, "n/a")), island.Fee)),
-		styles.CardMeta.Render(fmt.Sprintf("Fruit: %s   Hemisphere: %s", sanitizeForTerminal(zeroFallback(island.Fruit, "unknown")), sanitizeForTerminal(zeroFallback(island.Hemisphere, "unknown")))),
-		styles.CardMeta.Render("Created: " + created),
-		styles.CardDesc.Render(description),
+		styles.CardMeta.Render(fmt.Sprintf("Fruit: %s   Hemisphere: %s", titleizeFirst(zeroFallback(island.Fruit, "unknown")), titleizeFirst(zeroFallback(island.Hemisphere, "unknown")))),
 	}
 
 	return cardStyle.Render(strings.Join(lines, "\n"))
@@ -105,21 +98,14 @@ func zeroFallback(value, fallback string) string {
 	return value
 }
 
-func truncate(s string, max int) string {
-	if max <= 0 {
+func titleizeFirst(s string) string {
+	clean := strings.TrimSpace(sanitizeForTerminal(s))
+	if clean == "" {
 		return ""
 	}
-	runes := []rune(strings.TrimSpace(sanitizeForTerminal(s)))
-	if len(runes) <= max {
-		if len(runes) == 0 {
-			return "No description provided."
-		}
-		return string(runes)
-	}
-	if max <= 3 {
-		return string(runes[:max])
-	}
-	return string(runes[:max-3]) + "..."
+	runes := []rune(clean)
+	runes[0] = unicode.ToUpper(runes[0])
+	return string(runes)
 }
 
 func renderTitleLine(styles Styles, island turnipexchange.Island, _ int) string {
@@ -151,6 +137,46 @@ func terminalHyperlink(url, label string) string {
 	return "\x1b]8;;" + url + "\x1b\\" + label + "\x1b]8;;\x1b\\"
 }
 
+func postedAgo(createdAt, now time.Time) string {
+	if createdAt.IsZero() {
+		return "unknown"
+	}
+	if now.Before(createdAt) {
+		return "just now"
+	}
+	return humanizeAge(now.Sub(createdAt))
+}
+
+func humanizeAge(d time.Duration) string {
+	if d < time.Minute {
+		return "just now"
+	}
+	if d < time.Hour {
+		return pluralDuration(int64(d/time.Minute), "minute")
+	}
+	if d < 24*time.Hour {
+		return pluralDuration(int64(d/time.Hour), "hour")
+	}
+	if d < 7*24*time.Hour {
+		return pluralDuration(int64(d/(24*time.Hour)), "day")
+	}
+	if d < 30*24*time.Hour {
+		return pluralDuration(int64(d/(7*24*time.Hour)), "week")
+	}
+	if d < 365*24*time.Hour {
+		return pluralDuration(int64(d/(30*24*time.Hour)), "month")
+	}
+	return pluralDuration(int64(d/(365*24*time.Hour)), "year")
+}
+
+func pluralDuration(value int64, unit string) string {
+	count := int(value)
+	if count <= 1 {
+		return fmt.Sprintf("%d %s ago", count, unit)
+	}
+	return fmt.Sprintf("%d %ss ago", count, unit)
+}
+
 func renderBadges(styles Styles, island turnipexchange.Island) string {
 	badges := make([]string, 0, 3)
 	if island.DiscordOnly > 0 {
@@ -160,9 +186,16 @@ func renderBadges(styles Styles, island turnipexchange.Island) string {
 		badges = append(badges, styles.BadgePatreon.Render("PTRN"))
 	}
 	if isTreasureIsland(island.Description) {
-		badges = append(badges, styles.BadgeTreasure.Render("⚠ TREASURE"))
+		badges = append(badges, styles.BadgeTreasure.Render("TREASURE ISLAND"))
 	}
 	return strings.Join(badges, " ")
+}
+
+func renderFlagsLine(styles Styles, badges string) string {
+	if badges == "" {
+		return styles.CardMeta.Render(" ")
+	}
+	return badges
 }
 
 func isTreasureIsland(desc string) bool {

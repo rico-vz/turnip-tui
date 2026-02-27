@@ -12,9 +12,12 @@ import (
 )
 
 const (
-	gridGap      = 2
-	minCardWidth = 36
+	gridGap             = 2
+	minCardWidth        = 36
+	metaLeftColumnWidth = 20
+	metaMinGap          = 3
 	islandURLBase = "https://turnip.exchange/island/"
+	maxBellPostAge      = 12 * time.Hour
 )
 
 func ColumnsForWidth(width int) int {
@@ -76,16 +79,26 @@ func renderCard(styles Styles, island turnipexchange.Island, minPrice, cardWidth
 	cardStyle = cardStyle.Width(innerWidth)
 
 	createdAt := island.CreationTimestamp()
+	now := time.Now().UTC()
 
-	priceLine := fmt.Sprintf("%d bells | Posted %s", island.TurnipPrice, postedAgo(createdAt, time.Now().UTC()))
-	badges := renderBadges(styles, island)
+	priceLine := renderMetaLine(
+		fmt.Sprintf("%d bells", island.TurnipPrice),
+		fmt.Sprintf("Posted %s", postedAgo(createdAt, now)),
+	)
+	badges := renderBadges(styles, island, now)
 
 	lines := []string{
 		renderTitleLine(styles, island, innerWidth),
 		styles.CardPrice.Render(priceLine),
 		renderFlagsLine(styles, badges),
-		styles.CardMeta.Render(fmt.Sprintf("Queue: %s   Fee: %d", sanitizeForTerminal(zeroFallback(island.Queued, "n/a")), island.Fee)),
-		styles.CardMeta.Render(fmt.Sprintf("Fruit: %s   Hemisphere: %s", titleizeFirst(zeroFallback(island.Fruit, "unknown")), titleizeFirst(zeroFallback(island.Hemisphere, "unknown")))),
+		styles.CardMeta.Render(renderMetaLine(
+			fmt.Sprintf("Queue: %s", sanitizeForTerminal(zeroFallback(island.Queued, "n/a"))),
+			fmt.Sprintf("Fee: %d", island.Fee),
+		)),
+		styles.CardMeta.Render(renderMetaLine(
+			fmt.Sprintf("Fruit: %s", titleizeFirst(zeroFallback(island.Fruit, "unknown"))),
+			fmt.Sprintf("Hemisphere: %s", titleizeFirst(zeroFallback(island.Hemisphere, "unknown"))),
+		)),
 	}
 
 	return cardStyle.Render(strings.Join(lines, "\n"))
@@ -154,19 +167,10 @@ func humanizeAge(d time.Duration) string {
 	if d < time.Hour {
 		return pluralDuration(int64(d/time.Minute), "minute")
 	}
-	if d < 24*time.Hour {
-		return pluralDuration(int64(d/time.Hour), "hour")
+	if d > maxBellPostAge {
+		return "12 hours ago"
 	}
-	if d < 7*24*time.Hour {
-		return pluralDuration(int64(d/(24*time.Hour)), "day")
-	}
-	if d < 30*24*time.Hour {
-		return pluralDuration(int64(d/(7*24*time.Hour)), "week")
-	}
-	if d < 365*24*time.Hour {
-		return pluralDuration(int64(d/(30*24*time.Hour)), "month")
-	}
-	return pluralDuration(int64(d/(365*24*time.Hour)), "year")
+	return pluralDuration(int64(d/time.Hour), "hour")
 }
 
 func pluralDuration(value int64, unit string) string {
@@ -177,7 +181,7 @@ func pluralDuration(value int64, unit string) string {
 	return fmt.Sprintf("%d %ss ago", count, unit)
 }
 
-func renderBadges(styles Styles, island turnipexchange.Island) string {
+func renderBadges(styles Styles, island turnipexchange.Island, now time.Time) string {
 	badges := make([]string, 0, 3)
 	if island.DiscordOnly > 0 {
 		badges = append(badges, styles.BadgeDiscord.Render("DISC"))
@@ -185,7 +189,7 @@ func renderBadges(styles Styles, island turnipexchange.Island) string {
 	if island.PatreonOnly > 0 {
 		badges = append(badges, styles.BadgePatreon.Render("PTRN"))
 	}
-	if isTreasureIsland(island.Description) {
+	if isTreasureIsland(island.Description) || isStalePost(island.CreationTimestamp(), now) {
 		badges = append(badges, styles.BadgeTreasure.Render("TREASURE ISLAND"))
 	}
 	return strings.Join(badges, " ")
@@ -198,8 +202,23 @@ func renderFlagsLine(styles Styles, badges string) string {
 	return badges
 }
 
+func renderMetaLine(left, right string) string {
+	gap := metaLeftColumnWidth - lipgloss.Width(left)
+	if gap < metaMinGap {
+		gap = metaMinGap
+	}
+	return left + strings.Repeat(" ", gap) + right
+}
+
 func isTreasureIsland(desc string) bool {
 	return strings.Contains(strings.ToLower(desc), "treasure island")
+}
+
+func isStalePost(createdAt, now time.Time) bool {
+	if createdAt.IsZero() {
+		return false
+	}
+	return now.Sub(createdAt) > maxBellPostAge
 }
 
 func sanitizeForTerminal(s string) string {

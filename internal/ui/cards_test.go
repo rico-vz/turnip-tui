@@ -106,3 +106,72 @@ func TestTruncateBranches(t *testing.T) {
 		t.Fatalf("expected ellipsis truncation, got %q", got)
 	}
 }
+
+func TestRenderCardsShowsDiscordBadge(t *testing.T) {
+	styles := NewStyles()
+	islands := []turnipexchange.Island{
+		{Name: "Disc", TurnipPrice: 500, CreationTime: "2026-02-27 01:00:00", DiscordOnly: 1, Description: "desc"},
+	}
+	rendered := RenderCards(styles, islands, 400, 60)
+	if !strings.Contains(rendered, "DISC") {
+		t.Fatalf("expected DISC badge in render")
+	}
+}
+
+func TestRenderCardsShowsPatreonBadge(t *testing.T) {
+	styles := NewStyles()
+	islands := []turnipexchange.Island{
+		{Name: "Ptrn", TurnipPrice: 500, CreationTime: "2026-02-27 01:00:00", PatreonOnly: 1, Description: "desc"},
+	}
+	rendered := RenderCards(styles, islands, 400, 60)
+	if !strings.Contains(rendered, "PTRN") {
+		t.Fatalf("expected PTRN badge in render")
+	}
+}
+
+func TestRenderCardsShowsTreasureBadgeFromDescription(t *testing.T) {
+	styles := NewStyles()
+	islands := []turnipexchange.Island{
+		{Name: "Treasure", TurnipPrice: 500, CreationTime: "2026-02-27 01:00:00", Description: "Come visit my TrEaSuRe IsLaNd today"},
+	}
+	rendered := RenderCards(styles, islands, 400, 60)
+	if !strings.Contains(rendered, "⚠ TREASURE") {
+		t.Fatalf("expected treasure warning badge in render")
+	}
+}
+
+func TestRenderCardsNoBadgeWhenFlagsUnsetAndNoTreasureText(t *testing.T) {
+	styles := NewStyles()
+	islands := []turnipexchange.Island{
+		{Name: "Normal", TurnipPrice: 500, CreationTime: "2026-02-27 01:00:00", Description: "regular island"},
+	}
+	rendered := RenderCards(styles, islands, 400, 60)
+	if strings.Contains(rendered, "DISC") || strings.Contains(rendered, "PTRN") || strings.Contains(rendered, "⚠ TREASURE") {
+		t.Fatalf("expected no badges in render")
+	}
+}
+
+func TestRenderCardsBadgesInlineWithPrice(t *testing.T) {
+	styles := NewStyles()
+	island := turnipexchange.Island{
+		Name:         "Inline",
+		TurnipPrice:  512,
+		CreationTime: "2026-02-27 01:00:00",
+		DiscordOnly:  1,
+		Description:  "desc",
+	}
+	line := styles.CardPrice.Render("512 bells  " + styles.BadgeDiscord.Render("DISC"))
+	rendered := renderCard(styles, island, 400, 60)
+	if !strings.Contains(rendered, line) {
+		t.Fatalf("expected price and badge to render on same line")
+	}
+}
+
+func TestIsTreasureIslandCaseInsensitive(t *testing.T) {
+	if !isTreasureIsland("TrEaSuRe IsLaNd here") {
+		t.Fatalf("expected mixed-case treasure island phrase to match")
+	}
+	if isTreasureIsland("completely normal island") {
+		t.Fatalf("did not expect unrelated description to match")
+	}
+}

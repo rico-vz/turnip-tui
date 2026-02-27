@@ -79,10 +79,15 @@ func renderCard(styles Styles, island turnipexchange.Island, minPrice, cardWidth
 		created = createdAt.UTC().Format("2006-01-02 15:04 UTC")
 	}
 
+	priceLine := fmt.Sprintf("%d bells", island.TurnipPrice)
+	if badges := renderBadges(styles, island); badges != "" {
+		priceLine += "  " + badges
+	}
+
 	description := truncate(island.Description, 72)
 	lines := []string{
 		styles.CardTitle.Render(sanitizeForTerminal(island.Name)),
-		styles.CardPrice.Render(fmt.Sprintf("%d bells", island.TurnipPrice)),
+		styles.CardPrice.Render(priceLine),
 		styles.CardMeta.Render(fmt.Sprintf("Queue: %s   Fee: %d", sanitizeForTerminal(zeroFallback(island.Queued, "n/a")), island.Fee)),
 		styles.CardMeta.Render(fmt.Sprintf("Fruit: %s   Hemisphere: %s", sanitizeForTerminal(zeroFallback(island.Fruit, "unknown")), sanitizeForTerminal(zeroFallback(island.Hemisphere, "unknown")))),
 		styles.CardMeta.Render("Created: " + created),
@@ -114,6 +119,24 @@ func truncate(s string, max int) string {
 		return string(runes[:max])
 	}
 	return string(runes[:max-3]) + "..."
+}
+
+func renderBadges(styles Styles, island turnipexchange.Island) string {
+	badges := make([]string, 0, 3)
+	if island.DiscordOnly > 0 {
+		badges = append(badges, styles.BadgeDiscord.Render("DISC"))
+	}
+	if island.PatreonOnly > 0 {
+		badges = append(badges, styles.BadgePatreon.Render("PTRN"))
+	}
+	if isTreasureIsland(island.Description) {
+		badges = append(badges, styles.BadgeTreasure.Render("⚠ TREASURE"))
+	}
+	return strings.Join(badges, " ")
+}
+
+func isTreasureIsland(desc string) bool {
+	return strings.Contains(strings.ToLower(desc), "treasure island")
 }
 
 func sanitizeForTerminal(s string) string {

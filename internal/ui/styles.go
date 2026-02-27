@@ -13,6 +13,9 @@ type Styles struct {
 	CardHighlight lipgloss.Style
 	CardTitle     lipgloss.Style
 	CardPrice     lipgloss.Style
+	BadgeDiscord  lipgloss.Style
+	BadgePatreon  lipgloss.Style
+	BadgeTreasure lipgloss.Style
 	CardMeta      lipgloss.Style
 	CardDesc      lipgloss.Style
 	Empty         lipgloss.Style
@@ -28,6 +31,9 @@ func NewStyles() Styles {
 	foam := lipgloss.Color("#D8F2EA")
 	warn := lipgloss.Color("#E5B95C")
 	ink := lipgloss.Color("#08131D")
+	white := lipgloss.Color("#F8FAFC")
+	discordBlurple := lipgloss.Color("#5865F2")
+	patreonOrange := lipgloss.Color("#f96854")
 
 	return Styles{
 		App: lipgloss.NewStyle().
@@ -63,6 +69,20 @@ func NewStyles() Styles {
 			Padding(0, 1),
 		CardTitle: lipgloss.NewStyle().Foreground(mint).Bold(true),
 		CardPrice: lipgloss.NewStyle().Foreground(coral).Bold(true),
+		BadgeDiscord: lipgloss.NewStyle().
+			Foreground(white).
+			Background(discordBlurple).
+			Bold(true).
+			Padding(0, 1),
+		BadgePatreon: lipgloss.NewStyle().
+			Foreground(white).
+			Background(patreonOrange).
+			Bold(true).
+			Padding(0, 1),
+		BadgeTreasure: lipgloss.NewStyle().
+			Foreground(warn).
+			Bold(true).
+			Padding(0, 1),
 		CardMeta:  lipgloss.NewStyle().Foreground(foam),
 		CardDesc:  lipgloss.NewStyle().Foreground(sand).Faint(true),
 		Empty: lipgloss.NewStyle().

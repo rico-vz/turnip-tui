@@ -119,7 +119,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				delta = -10
 			}
 			m.applyThresholdDelta(delta)
-			cmds = append(cmds, playAlertsCmd(m.player, len(m.alerts.Evaluate(m.islands, m.minPrice))))
+			alertCount := len(m.alerts.Evaluate(m.islands, m.minPrice))
+			cmds = append(cmds, playAlertsCmd(m.player, coalescedAlertSounds(alertCount)))
 		}
 		m.viewport, cmd = m.viewport.Update(msg)
 		cmds = append(cmds, cmd)
@@ -145,7 +146,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			sortIslands(m.islands)
 			m.lastSuccess = msg.fetchedAt
 			newAlerts := m.alerts.Evaluate(m.islands, m.minPrice)
-			cmds = append(cmds, playAlertsCmd(m.player, len(newAlerts)))
+			cmds = append(cmds, playAlertsCmd(m.player, coalescedAlertSounds(len(newAlerts))))
 		}
 
 		delay := m.scheduler.NextInterval(m.consecutiveFailures)
@@ -318,4 +319,11 @@ func playAlertsCmd(player audioPlayer, count int) tea.Cmd {
 		}
 		return nil
 	}
+}
+
+func coalescedAlertSounds(alertCount int) int {
+	if alertCount > 0 {
+		return 1
+	}
+	return 0
 }

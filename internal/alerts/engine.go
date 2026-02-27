@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/rico-vz/turnip-tui/internal/turnipexchange"
@@ -33,6 +34,18 @@ func (e *Engine) Evaluate(islands []turnipexchange.Island, minPrice int) []turni
 }
 
 func IdentityKey(island turnipexchange.Island) string {
+	messageID := strings.TrimSpace(island.MessageID)
+	if _, err := strconv.ParseUint(messageID, 10, 64); err == nil && messageID != "" {
+		return "msg:" + messageID
+	}
+
+	turnipCode := strings.ToLower(strings.TrimSpace(island.TurnipCode))
+	if turnipCode != "" {
+		return "code:" + turnipCode
+	}
+
 	name := strings.ToLower(strings.TrimSpace(island.Name))
-	return name + "|" + island.CreationTime
+	creationTime := strings.TrimSpace(island.CreationTime)
+	islandTime := strings.TrimSpace(island.IslandTime)
+	return "legacy:" + name + "|" + creationTime + "|" + islandTime
 }

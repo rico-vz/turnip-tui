@@ -239,3 +239,108 @@ func TestUpdatePollTriggerSetsPolling(t *testing.T) {
 		t.Fatalf("expected fetch command to be scheduled")
 	}
 }
+
+type multiAlertStub struct {
+	next []turnipexchange.Island
+}
+
+func (a multiAlertStub) Evaluate([]turnipexchange.Island, int) []turnipexchange.Island {
+	return a.next
+}
+
+type fixedScheduler struct {
+	next time.Duration
+}
+
+func (s fixedScheduler) NextInterval(int) time.Duration {
+	return s.next
+}
+
+func runBatchCmd(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	msg := cmd()
+	batch, ok := msg.(tea.BatchMsg)
+	if !ok {
+		return
+	}
+	for _, child := range batch {
+		if child == nil {
+			continue
+		}
+		_ = child()
+	}
+}
+
+func TestUpdatePollResultMultipleNewAlertsPlaysOneSound(t *testing.T) {
+	player := &counterPlayer{}
+	alerts := multiAlertStub{
+		next: []turnipexchange.Island{
+			{Name: "A"},
+			{Name: "B"},
+			{Name: "C"},
+		},
+	}
+	cfg := config.Config{
+		MinPrice:    500,
+		PollBase:    45 * time.Second,
+		PollJitter:  15 * time.Second,
+		HTTPTimeout: 10 * time.Second,
+		SoundFile:   "ding.mp3",
+	}
+	m := NewModel(cfg, fakeClient{}, fixedScheduler{next: 0}, alerts, player)
+	msg := pollResultMsg{
+		islands: []turnipexchange.Island{
+			{Name: "A", TurnipPrice: 600},
+		},
+		fetchedAt: time.Date(2026, 2, 27, 12, 0, 0, 0, time.UTC),
+	}
+
+	updated, cmd := m.Update(msg)
+	_ = updated
+	runBatchCmd(cmd)
+
+	if player.count != 1 {
+		t.Fatalf("expected one coalesced sound, got %d", player.count)
+	}
+}
+
+func TestThresholdAdjustWithMultipleEligiblePlaysOneSound(t *testing.T) {
+	player := &counterPlayer{}
+	alerts := multiAlertStub{
+		next: []turnipexchange.Island{
+			{Name: "A"},
+			{Name: "B"},
+		},
+	}
+	cfg := config.Config{
+		MinPrice:    500,
+		PollBase:    45 * time.Second,
+		PollJitter:  15 * time.Second,
+		HTTPTimeout: 10 * time.Second,
+		SoundFile:   "ding.mp3",
+	}
+	m := NewModel(cfg, fakeClient{}, fixedScheduler{next: 0}, alerts, player)
+	m.width = 80
+	m.height = 20
+	m.islands = []turnipexchange.Island{{Name: "A", TurnipPrice: 600}}
+	m.refreshCards()
+
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
+	_ = updated
+	runBatchCmd(cmd)
+
+	if player.count != 1 {
+		t.Fatalf("expected one coalesced sound for threshold adjustment, got %d", player.count)
+	}
+}
+
+func TestCoalescedAlertSounds(t *testing.T) {
+	if got := coalescedAlertSounds(0); got != 0 {
+		t.Fatalf("expected zero sounds for zero alerts, got %d", got)
+	}
+	if got := coalescedAlertSounds(3); got != 1 {
+		t.Fatalf("expected one sound for positive alert count, got %d", got)
+	}
+}

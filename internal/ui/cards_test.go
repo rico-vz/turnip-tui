@@ -175,3 +175,63 @@ func TestIsTreasureIslandCaseInsensitive(t *testing.T) {
 		t.Fatalf("did not expect unrelated description to match")
 	}
 }
+
+func TestRenderCardShowsHyperlinkArrowWhenTurnipCodePresent(t *testing.T) {
+	styles := NewStyles()
+	island := turnipexchange.Island{
+		Name:         "Linked",
+		TurnipPrice:  500,
+		TurnipCode:   "ABC123",
+		CreationTime: "2026-02-27 01:00:00",
+		Description:  "desc",
+	}
+
+	rendered := renderCard(styles, island, 400, 60)
+	if !strings.Contains(rendered, "https://turnip.exchange/island/ABC123") {
+		t.Fatalf("expected island URL to be embedded in hyperlink")
+	}
+	if !strings.Contains(rendered, "↗") {
+		t.Fatalf("expected link arrow to be rendered")
+	}
+}
+
+func TestRenderCardOmitsHyperlinkArrowWhenTurnipCodeMissing(t *testing.T) {
+	styles := NewStyles()
+	island := turnipexchange.Island{
+		Name:         "NoLink",
+		TurnipPrice:  500,
+		CreationTime: "2026-02-27 01:00:00",
+		Description:  "desc",
+	}
+
+	rendered := renderCard(styles, island, 400, 60)
+	if strings.Contains(rendered, "https://turnip.exchange/island/") {
+		t.Fatalf("did not expect island URL without turnip code")
+	}
+	if strings.Contains(rendered, "↗") {
+		t.Fatalf("did not expect link arrow without turnip code")
+	}
+}
+
+func TestIslandURLTrimsWhitespace(t *testing.T) {
+	island := turnipexchange.Island{TurnipCode: "  CODE-1  "}
+	if got := islandURL(island); got != "https://turnip.exchange/island/CODE-1" {
+		t.Fatalf("unexpected island URL: %q", got)
+	}
+}
+
+func TestRenderTitleLinePrefixesLinkWhenTurnipCodePresent(t *testing.T) {
+	styles := NewStyles()
+	island := turnipexchange.Island{
+		Name:       "Prefix Island",
+		TurnipCode: "ABC123",
+	}
+
+	line := renderTitleLine(styles, island, 20)
+	if !strings.Contains(line, "[↗]") {
+		t.Fatalf("expected [↗] prefix in title line")
+	}
+	if !strings.Contains(line, "Prefix Island") {
+		t.Fatalf("expected island name in title line")
+	}
+}

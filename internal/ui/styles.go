@@ -12,6 +12,7 @@ type Styles struct {
 	Card          lipgloss.Style
 	CardHighlight lipgloss.Style
 	CardTitle     lipgloss.Style
+	CardLink      lipgloss.Style
 	CardPrice     lipgloss.Style
 	BadgeDiscord  lipgloss.Style
 	BadgePatreon  lipgloss.Style
@@ -68,6 +69,7 @@ func NewStyles() Styles {
 			BorderForeground(coral).
 			Padding(0, 1),
 		CardTitle: lipgloss.NewStyle().Foreground(mint).Bold(true),
+		CardLink:  lipgloss.NewStyle().Foreground(foam).Bold(true),
 		CardPrice: lipgloss.NewStyle().Foreground(coral).Bold(true),
 		BadgeDiscord: lipgloss.NewStyle().
 			Foreground(white).

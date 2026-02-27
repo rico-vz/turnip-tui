@@ -13,6 +13,7 @@ import (
 const (
 	gridGap      = 2
 	minCardWidth = 36
+	islandURLBase = "https://turnip.exchange/island/"
 )
 
 func ColumnsForWidth(width int) int {
@@ -86,7 +87,7 @@ func renderCard(styles Styles, island turnipexchange.Island, minPrice, cardWidth
 
 	description := truncate(island.Description, 72)
 	lines := []string{
-		styles.CardTitle.Render(sanitizeForTerminal(island.Name)),
+		renderTitleLine(styles, island, innerWidth),
 		styles.CardPrice.Render(priceLine),
 		styles.CardMeta.Render(fmt.Sprintf("Queue: %s   Fee: %d", sanitizeForTerminal(zeroFallback(island.Queued, "n/a")), island.Fee)),
 		styles.CardMeta.Render(fmt.Sprintf("Fruit: %s   Hemisphere: %s", sanitizeForTerminal(zeroFallback(island.Fruit, "unknown")), sanitizeForTerminal(zeroFallback(island.Hemisphere, "unknown")))),
@@ -119,6 +120,35 @@ func truncate(s string, max int) string {
 		return string(runes[:max])
 	}
 	return string(runes[:max-3]) + "..."
+}
+
+func renderTitleLine(styles Styles, island turnipexchange.Island, _ int) string {
+	link := renderIslandLink(styles, island)
+	if link == "" {
+		return styles.CardTitle.Render(sanitizeForTerminal(island.Name))
+	}
+
+	return link + " " + styles.CardTitle.Render(sanitizeForTerminal(island.Name))
+}
+
+func renderIslandLink(styles Styles, island turnipexchange.Island) string {
+	url := islandURL(island)
+	if url == "" {
+		return ""
+	}
+	return terminalHyperlink(url, styles.CardLink.Render("[↗]"))
+}
+
+func islandURL(island turnipexchange.Island) string {
+	code := strings.TrimSpace(island.TurnipCode)
+	if code == "" {
+		return ""
+	}
+	return islandURLBase + code
+}
+
+func terminalHyperlink(url, label string) string {
+	return "\x1b]8;;" + url + "\x1b\\" + label + "\x1b]8;;\x1b\\"
 }
 
 func renderBadges(styles Styles, island turnipexchange.Island) string {

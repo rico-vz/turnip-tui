@@ -167,6 +167,50 @@ func TestIsTreasureIslandCaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestIsTwitchPromoMatchesTargetedPhrases(t *testing.T) {
+	examples := []string{
+		"COME JOIN MY TWITCH STREAM!!",
+		"Twitch: hawaiiancharm808",
+		"Click the purple twitch icon at the bottom of the page to watch my stream & learn how to get the dodo code! Come join my twitch stream!",
+	}
+
+	for _, example := range examples {
+		if !isTwitchPromo(example) {
+			t.Fatalf("expected Twitch promo match for %q", example)
+		}
+	}
+}
+
+func TestIsTwitchPromoDoesNotMatchUnrelatedText(t *testing.T) {
+	examples := []string{
+		"regular island with no promo",
+		"watch my twitch clips later for highlights",
+		"message me in game if you need help",
+	}
+
+	for _, example := range examples {
+		if isTwitchPromo(example) {
+			t.Fatalf("did not expect Twitch promo match for %q", example)
+		}
+	}
+}
+
+func TestFilterVisibleIslandsHonorsTwitchPromoMode(t *testing.T) {
+	islands := []turnipexchange.Island{
+		{Name: "Visible", Description: "regular island"},
+		{Name: "Promo", Description: "Twitch: hawaiiancharm808"},
+	}
+
+	if got := filterVisibleIslands(islands, false); len(got) != 2 {
+		t.Fatalf("expected unfiltered islands when mode off, got %d", len(got))
+	}
+
+	got := filterVisibleIslands(islands, true)
+	if len(got) != 1 || got[0].Name != "Visible" {
+		t.Fatalf("expected promo island filtered out, got %+v", got)
+	}
+}
+
 func TestRenderCardShowsHyperlinkArrowWhenTurnipCodePresent(t *testing.T) {
 	styles := NewStyles()
 	island := turnipexchange.Island{

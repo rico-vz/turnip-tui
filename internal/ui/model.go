@@ -57,6 +57,7 @@ type Model struct {
 
 	islands             []turnipexchange.Island
 	minPrice            int
+	hideTwitchPromos    bool
 	lastSuccess         time.Time
 	lastErr             string
 	audioWarning        string
@@ -72,16 +73,17 @@ func NewModel(cfg config.Config, client islandsClient, scheduler scheduler, aler
 	vp.Style = styles.Body
 
 	return Model{
-		cfg:          cfg,
-		styles:       styles,
-		viewport:     vp,
-		client:       client,
-		scheduler:    scheduler,
-		alerts:       alerts,
-		player:       player,
-		minPrice:     cfg.MinPrice,
-		now:          time.Now(),
-		audioWarning: player.Warning(),
+		cfg:              cfg,
+		styles:           styles,
+		viewport:         vp,
+		client:           client,
+		scheduler:        scheduler,
+		alerts:           alerts,
+		player:           player,
+		minPrice:         cfg.MinPrice,
+		hideTwitchPromos: cfg.HideTwitchPromos,
+		now:              time.Now(),
+		audioWarning:     player.Warning(),
 	}
 }
 
@@ -113,13 +115,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !m.polling {
 				cmds = append(cmds, pollNowCmd())
 			}
+		case "t":
+			m.hideTwitchPromos = !m.hideTwitchPromos
 		case "+", "=", "-":
 			delta := 10
 			if key == "-" {
 				delta = -10
 			}
 			m.applyThresholdDelta(delta)
-			alertCount := len(m.alerts.Evaluate(m.islands, m.minPrice))
+			alertCount := len(m.alerts.Evaluate(m.visibleIslands(), m.minPrice))
 			cmds = append(cmds, playAlertsCmd(m.player, coalescedAlertSounds(alertCount)))
 		}
 		m.viewport, cmd = m.viewport.Update(msg)
@@ -145,7 +149,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.islands = msg.islands
 			sortIslands(m.islands)
 			m.lastSuccess = msg.fetchedAt
-			newAlerts := m.alerts.Evaluate(m.islands, m.minPrice)
+			newAlerts := m.alerts.Evaluate(m.visibleIslands(), m.minPrice)
 			cmds = append(cmds, playAlertsCmd(m.player, coalescedAlertSounds(len(newAlerts))))
 		}
 
@@ -208,7 +212,11 @@ func (m *Model) refreshCards() {
 	if contentWidth < minCardWidth {
 		contentWidth = minCardWidth
 	}
-	m.viewport.SetContent(RenderCards(m.styles, m.islands, m.minPrice, contentWidth))
+	m.viewport.SetContent(RenderCards(m.styles, m.visibleIslands(), m.minPrice, contentWidth))
+}
+
+func (m Model) visibleIslands() []turnipexchange.Island {
+	return filterVisibleIslands(m.islands, m.hideTwitchPromos)
 }
 
 func (m *Model) resizeViewport() {
@@ -251,7 +259,12 @@ func (m Model) viewHeader() string {
 		nextPoll = remaining.Round(time.Second).String()
 	}
 
-	line := fmt.Sprintf("turnip-tui  |  min: %d bells  |  last success: %s  |  next poll: %s", m.minPrice, lastSuccess, nextPoll)
+	twitchStatus := "shown"
+	if m.hideTwitchPromos {
+		twitchStatus = "hidden"
+	}
+
+	line := fmt.Sprintf("turnip-tui  |  min: %d bells  |  twitch promos: %s  |  last success: %s  |  next poll: %s", m.minPrice, twitchStatus, lastSuccess, nextPoll)
 	return m.styles.Header.Width(m.width).Render(line)
 }
 
@@ -266,7 +279,7 @@ func (m Model) viewBanner() string {
 }
 
 func (m Model) viewFooter() string {
-	controls := "keys: +/- threshold  r refresh  q quit  arrows/pgup/pgdn scroll"
+	controls := "keys: +/- threshold  t toggle twitch promos  r refresh  q quit  arrows/pgup/pgdn scroll"
 	return m.styles.Footer.Width(m.width).Render(controls)
 }
 

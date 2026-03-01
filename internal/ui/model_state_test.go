@@ -29,12 +29,14 @@ func (s *stateScheduler) NextInterval(failures int) time.Duration {
 }
 
 type stateAlerts struct {
-	seenMin int
-	next    []turnipexchange.Island
+	seenMin     int
+	seenIslands []turnipexchange.Island
+	next        []turnipexchange.Island
 }
 
 func (a *stateAlerts) Evaluate(islands []turnipexchange.Island, minPrice int) []turnipexchange.Island {
 	a.seenMin = minPrice
+	a.seenIslands = append([]turnipexchange.Island(nil), islands...)
 	return a.next
 }
 
@@ -45,11 +47,12 @@ func (statePlayer) Warning() string { return "" }
 
 func testConfig() config.Config {
 	return config.Config{
-		MinPrice:    500,
-		PollBase:    45 * time.Second,
-		PollJitter:  15 * time.Second,
-		HTTPTimeout: 10 * time.Second,
-		SoundFile:   "ding.mp3",
+		MinPrice:         500,
+		PollBase:         45 * time.Second,
+		PollJitter:       15 * time.Second,
+		HTTPTimeout:      10 * time.Second,
+		HideTwitchPromos: true,
+		SoundFile:        "ding.mp3",
 	}
 }
 
@@ -152,5 +155,41 @@ func TestPollTriggerIgnoredWhenPolling(t *testing.T) {
 	}
 	if cmd != nil {
 		t.Fatalf("expected no command when poll trigger arrives during active poll")
+	}
+}
+
+func TestUpdatePollResultAlertsIgnoreTwitchPromosWhenHidden(t *testing.T) {
+	sched := &stateScheduler{next: time.Minute}
+	alerts := &stateAlerts{}
+	m := NewModel(testConfig(), fakeClient{}, sched, alerts, statePlayer{})
+
+	updatedModel, _ := m.Update(pollResultMsg{
+		islands: []turnipexchange.Island{
+			{Name: "Visible", TurnipPrice: 600, Description: "regular island", CreationTime: "2026-02-27 10:00:00"},
+			{Name: "Promo", TurnipPrice: 700, Description: "COME JOIN MY TWITCH STREAM!!", CreationTime: "2026-02-27 10:30:00"},
+		},
+		fetchedAt: time.Date(2026, 2, 27, 11, 30, 0, 0, time.UTC),
+	})
+	_ = updatedModel
+
+	if len(alerts.seenIslands) != 1 || alerts.seenIslands[0].Name != "Visible" {
+		t.Fatalf("expected alerts to ignore Twitch promos, got %+v", alerts.seenIslands)
+	}
+}
+
+func TestThresholdAdjustAlertsIgnoreTwitchPromosWhenHidden(t *testing.T) {
+	sched := &stateScheduler{next: time.Minute}
+	alerts := &stateAlerts{}
+	m := NewModel(testConfig(), fakeClient{}, sched, alerts, statePlayer{})
+	m.islands = []turnipexchange.Island{
+		{Name: "Visible", TurnipPrice: 600, Description: "regular island", CreationTime: "2026-02-27 10:00:00"},
+		{Name: "Promo", TurnipPrice: 700, Description: "Twitch: hawaiiancharm808", CreationTime: "2026-02-27 10:30:00"},
+	}
+
+	updatedModel, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'+'}})
+	_ = updatedModel
+
+	if len(alerts.seenIslands) != 1 || alerts.seenIslands[0].Name != "Visible" {
+		t.Fatalf("expected threshold alerts to ignore Twitch promos, got %+v", alerts.seenIslands)
 	}
 }

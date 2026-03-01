@@ -16,7 +16,7 @@ const (
 	minCardWidth        = 36
 	metaLeftColumnWidth = 20
 	metaMinGap          = 3
-	islandURLBase = "https://turnip.exchange/island/"
+	islandURLBase       = "https://turnip.exchange/island/"
 	maxBellPostAge      = 12 * time.Hour
 )
 
@@ -212,6 +212,26 @@ func renderMetaLine(left, right string) string {
 
 func isTreasureIsland(desc string) bool {
 	return strings.Contains(strings.ToLower(desc), "treasure island")
+}
+
+func isTwitchPromo(desc string) bool {
+	desc = strings.ToLower(desc)
+	return strings.Contains(desc, "twitch stream") || strings.Contains(desc, "twitch:")
+}
+
+func filterVisibleIslands(islands []turnipexchange.Island, hideTwitchPromos bool) []turnipexchange.Island {
+	if !hideTwitchPromos {
+		return islands
+	}
+
+	filtered := make([]turnipexchange.Island, 0, len(islands))
+	for _, island := range islands {
+		if isTwitchPromo(island.Description) {
+			continue
+		}
+		filtered = append(filtered, island)
+	}
+	return filtered
 }
 
 func isStalePost(createdAt, now time.Time) bool {

@@ -37,11 +37,12 @@ func (p *counterPlayer) Warning() string {
 
 func newTestModelForCommands() Model {
 	cfg := config.Config{
-		MinPrice:    500,
-		PollBase:    45 * time.Second,
-		PollJitter:  15 * time.Second,
-		HTTPTimeout: 10 * time.Second,
-		SoundFile:   "ding.mp3",
+		MinPrice:         500,
+		PollBase:         45 * time.Second,
+		PollJitter:       15 * time.Second,
+		HTTPTimeout:      10 * time.Second,
+		HideTwitchPromos: true,
+		SoundFile:        "ding.mp3",
 	}
 	return NewModel(cfg, fakeClient{}, fakeScheduler{}, fakeAlerts{}, fakePlayer{})
 }
@@ -69,6 +70,9 @@ func TestViewRendersHeaderFooterBody(t *testing.T) {
 	if !strings.Contains(view, "turnip-tui") {
 		t.Fatalf("expected header content in view")
 	}
+	if !strings.Contains(view, "twitch promos: hidden") {
+		t.Fatalf("expected Twitch promo status in header")
+	}
 	if !strings.Contains(view, "keys: +/- threshold") {
 		t.Fatalf("expected footer content in view")
 	}
@@ -83,11 +87,21 @@ func TestViewHeaderBranches(t *testing.T) {
 	if !strings.Contains(header, "last success: never") || !strings.Contains(header, "next poll: 0s") {
 		t.Fatalf("expected never/0s header branch, got %q", header)
 	}
+	if !strings.Contains(header, "twitch promos: hidden") {
+		t.Fatalf("expected hidden Twitch promo state in header, got %q", header)
+	}
 
 	m.polling = true
 	header = m.viewHeader()
 	if !strings.Contains(header, "polling now") {
 		t.Fatalf("expected polling-now branch, got %q", header)
+	}
+
+	m.polling = false
+	m.hideTwitchPromos = false
+	header = m.viewHeader()
+	if !strings.Contains(header, "twitch promos: shown") {
+		t.Fatalf("expected shown Twitch promo state in header, got %q", header)
 	}
 }
 
@@ -120,6 +134,9 @@ func TestViewFooterContainsControls(t *testing.T) {
 	footer := m.viewFooter()
 	if !strings.Contains(footer, "r refresh") {
 		t.Fatalf("expected refresh control in footer")
+	}
+	if !strings.Contains(footer, "t toggle twitch promos") {
+		t.Fatalf("expected Twitch promo toggle in footer")
 	}
 }
 
@@ -283,11 +300,12 @@ func TestUpdatePollResultMultipleNewAlertsPlaysOneSound(t *testing.T) {
 		},
 	}
 	cfg := config.Config{
-		MinPrice:    500,
-		PollBase:    45 * time.Second,
-		PollJitter:  15 * time.Second,
-		HTTPTimeout: 10 * time.Second,
-		SoundFile:   "ding.mp3",
+		MinPrice:         500,
+		PollBase:         45 * time.Second,
+		PollJitter:       15 * time.Second,
+		HTTPTimeout:      10 * time.Second,
+		HideTwitchPromos: true,
+		SoundFile:        "ding.mp3",
 	}
 	m := NewModel(cfg, fakeClient{}, fixedScheduler{next: 0}, alerts, player)
 	msg := pollResultMsg{
@@ -315,11 +333,12 @@ func TestThresholdAdjustWithMultipleEligiblePlaysOneSound(t *testing.T) {
 		},
 	}
 	cfg := config.Config{
-		MinPrice:    500,
-		PollBase:    45 * time.Second,
-		PollJitter:  15 * time.Second,
-		HTTPTimeout: 10 * time.Second,
-		SoundFile:   "ding.mp3",
+		MinPrice:         500,
+		PollBase:         45 * time.Second,
+		PollJitter:       15 * time.Second,
+		HTTPTimeout:      10 * time.Second,
+		HideTwitchPromos: true,
+		SoundFile:        "ding.mp3",
 	}
 	m := NewModel(cfg, fakeClient{}, fixedScheduler{next: 0}, alerts, player)
 	m.width = 80
@@ -342,5 +361,29 @@ func TestCoalescedAlertSounds(t *testing.T) {
 	}
 	if got := coalescedAlertSounds(3); got != 1 {
 		t.Fatalf("expected one sound for positive alert count, got %d", got)
+	}
+}
+
+func TestUpdateToggleTwitchPromos(t *testing.T) {
+	m := newTestModelForCommands()
+	m.width = 80
+	m.height = 20
+	m.islands = []turnipexchange.Island{
+		{Name: "Visible", Description: "regular island", CreationTime: "2026-02-27 01:00:00"},
+		{Name: "Promo", Description: "Twitch: hawaiiancharm808", CreationTime: "2026-02-27 01:00:00"},
+	}
+	m.resizeViewport()
+
+	if strings.Contains(m.viewport.View(), "Promo") {
+		t.Fatalf("did not expect promo island in initial hidden view")
+	}
+
+	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
+	got := updated.(Model)
+	if got.hideTwitchPromos {
+		t.Fatalf("expected toggle to show Twitch promos")
+	}
+	if !strings.Contains(got.viewport.View(), "Promo") {
+		t.Fatalf("expected promo island to appear after toggle")
 	}
 }

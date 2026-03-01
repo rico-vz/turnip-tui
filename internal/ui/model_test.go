@@ -30,11 +30,12 @@ func (f fakePlayer) Warning() string { return f.warning }
 
 func TestViewBannerShowsPollingError(t *testing.T) {
 	cfg := config.Config{
-		MinPrice:    500,
-		PollBase:    45 * time.Second,
-		PollJitter:  15 * time.Second,
-		HTTPTimeout: 10 * time.Second,
-		SoundFile:   "ding.mp3",
+		MinPrice:         500,
+		PollBase:         45 * time.Second,
+		PollJitter:       15 * time.Second,
+		HTTPTimeout:      10 * time.Second,
+		HideTwitchPromos: true,
+		SoundFile:        "ding.mp3",
 	}
 	m := NewModel(cfg, fakeClient{}, fakeScheduler{}, fakeAlerts{}, fakePlayer{})
 	m.width = 100

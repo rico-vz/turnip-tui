@@ -18,20 +18,22 @@ const (
 )
 
 type Config struct {
-	MinPrice    int
-	PollBase    time.Duration
-	PollJitter  time.Duration
-	HTTPTimeout time.Duration
-	SoundFile   string
+	MinPrice         int
+	PollBase         time.Duration
+	PollJitter       time.Duration
+	HTTPTimeout      time.Duration
+	HideTwitchPromos bool
+	SoundFile        string
 }
 
 func Parse(args []string) (Config, error) {
 	cfg := Config{
-		MinPrice:    defaultMinPrice,
-		PollBase:    defaultPollBase,
-		PollJitter:  defaultPollJitter,
-		HTTPTimeout: defaultHTTPTimeout,
-		SoundFile:   defaultSoundFile,
+		MinPrice:         defaultMinPrice,
+		PollBase:         defaultPollBase,
+		PollJitter:       defaultPollJitter,
+		HTTPTimeout:      defaultHTTPTimeout,
+		HideTwitchPromos: true,
+		SoundFile:        defaultSoundFile,
 	}
 
 	applyEnv(&cfg)
@@ -41,6 +43,7 @@ func Parse(args []string) (Config, error) {
 	fs.DurationVar(&cfg.PollBase, "poll-base", cfg.PollBase, "base polling interval")
 	fs.DurationVar(&cfg.PollJitter, "poll-jitter", cfg.PollJitter, "uniform jitter range (+/-)")
 	fs.DurationVar(&cfg.HTTPTimeout, "http-timeout", cfg.HTTPTimeout, "HTTP timeout")
+	fs.BoolVar(&cfg.HideTwitchPromos, "hide-twitch-promos", cfg.HideTwitchPromos, "hide Twitch promo listings by default")
 	fs.StringVar(&cfg.SoundFile, "sound-file", cfg.SoundFile, "path to MP3 ding sound")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
@@ -90,6 +93,11 @@ func applyEnv(cfg *Config) {
 	if v := os.Getenv("TURNIP_TUI_HTTP_TIMEOUT"); v != "" {
 		if d, err := time.ParseDuration(v); err == nil {
 			cfg.HTTPTimeout = d
+		}
+	}
+	if v := os.Getenv("TURNIP_TUI_HIDE_TWITCH_PROMOS"); v != "" {
+		if enabled, err := strconv.ParseBool(v); err == nil {
+			cfg.HideTwitchPromos = enabled
 		}
 	}
 	if v := os.Getenv("TURNIP_TUI_SOUND_FILE"); strings.TrimSpace(v) != "" {
